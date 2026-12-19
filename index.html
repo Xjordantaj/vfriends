@@ -1,0 +1,733 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Christmas gift box</title>
+<meta name="claude:search" content="An animated Christmas surprise page for one person. A wrapped gift wobbles under falling snow; tap it and the lid flies off, confetti bursts and a personal message types out. The receiver then lights seven ornaments on a tree to read seven wishes, can tap a passing sleigh, and sends a wish up as a lantern. When the lantern reaches the top the screen fills with confetti and a countdown to midnight on Christmas begins; at zero the wish comes back with a Happy New Year message. Similar to a digital Christmas e-card.">
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Mountains+of+Christmas:wght@700&family=Nunito:wght@400;600;800&display=swap">
+<style>
+  /* Layout: one centred night-sky stage. Gift opens into a message card, then a tree of seven ornaments, then a sealed ending. A sender-only panel sits behind #sender. */
+  :root {
+    --sky: #0b1b2b;
+    --pine: #13392f;
+    --berry: #d6314a;
+    --gold: #f5c860;
+    --snow: #f6fbff;
+    --mist: #a8c1c4;
+    --font-display: "Mountains of Christmas", "Georgia", serif;
+    --font-body: "Nunito", system-ui, -apple-system, "Segoe UI", sans-serif;
+    color-scheme: dark;
+  }
+  * { box-sizing: border-box; }
+  html, body { min-height: 100%; }
+  body {
+    margin: 0;
+    background-color: var(--sky);
+    background-image:
+      radial-gradient(ellipse at 50% 0%, #1d4a52 0%, transparent 60%),
+      linear-gradient(180deg, var(--sky) 0%, #0a2a25 100%);
+    background-attachment: fixed;
+    color: var(--snow);
+    font-family: var(--font-body);
+    padding-block: 24px 48px;
+    padding-left: max(16px, env(safe-area-inset-left, 0px));
+    padding-right: max(16px, env(safe-area-inset-right, 0px));
+    overflow-x: hidden;
+  }
+  canvas.fx { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+  #snow { z-index: 1; }
+  #confetti { z-index: 5; }
+
+  main { position: relative; z-index: 2; max-width: 520px; margin: 0 auto; display: flex; flex-direction: column; align-items: center; gap: 20px; }
+  .live { width: 100%; display: flex; flex-direction: column; align-items: center; gap: 20px; }
+  .topbar { width: 100%; display: flex; justify-content: space-between; align-items: center; gap: 12px; font-size: 0.9rem; color: var(--mist); }
+  .countdown { font-weight: 800; color: var(--gold); letter-spacing: 0.04em; }
+  .sound { font: inherit; color: var(--snow); background: transparent; border: 1px solid rgba(255,255,255,0.28); border-radius: 999px; padding: 6px 14px; cursor: pointer; }
+  .sound:hover { border-color: var(--gold); }
+  .sound[aria-pressed="false"] { color: var(--mist); }
+
+  h1 { font-family: var(--font-display); font-size: clamp(2rem, 9vw, 3rem); line-height: 1.1; margin: 4px 0 0; text-align: center; text-wrap: balance; text-shadow: 0 2px 18px rgba(245,200,96,0.35); }
+  .hint { margin: 0; color: var(--mist); text-align: center; min-height: 1.4em; }
+
+  /* The gift */
+  .stage { position: relative; width: 100%; height: 300px; display: flex; justify-content: center; align-items: flex-end; }
+  .gift { position: relative; width: 210px; height: 230px; border: 0; background: none; padding: 0; cursor: pointer; font: inherit; -webkit-tap-highlight-color: transparent; }
+  .gift:focus-visible { outline: 3px solid var(--gold); outline-offset: 10px; border-radius: 12px; }
+  .gift.idle { animation: wobble 2.6s ease-in-out infinite; transform-origin: 50% 100%; }
+  @keyframes wobble {
+    0%, 62%, 100% { transform: rotate(0) translateY(0); }
+    68% { transform: rotate(-4deg) translateY(-6px); }
+    74% { transform: rotate(4deg) translateY(-8px); }
+    80% { transform: rotate(-3deg) translateY(-4px); }
+    86% { transform: rotate(2deg) translateY(0); }
+  }
+  .glow { position: absolute; left: 50%; bottom: 60px; width: 320px; height: 320px; margin-left: -160px; border-radius: 50%; background: radial-gradient(circle, rgba(245,200,96,0.75) 0%, rgba(245,200,96,0) 65%); opacity: 0; transform: scale(0.3); transition: opacity 0.6s, transform 0.8s; pointer-events: none; }
+  .gift.open .glow { opacity: 1; transform: scale(1.15); }
+  .box { position: absolute; left: 14px; right: 14px; bottom: 0; height: 132px; background: linear-gradient(135deg, #e23b54, #b8243b); border-radius: 6px 6px 10px 10px; box-shadow: 0 16px 28px rgba(0,0,0,0.45); }
+  .box::before { content: ""; position: absolute; left: 50%; top: 0; bottom: 0; width: 30px; margin-left: -15px; background: linear-gradient(90deg, #e9b546, var(--gold), #e9b546); }
+  .box::after { content: ""; position: absolute; inset: 0; border-radius: inherit; background: repeating-linear-gradient(45deg, rgba(255,255,255,0.06) 0 8px, transparent 8px 16px); }
+  .lid { position: absolute; left: 0; right: 0; bottom: 122px; height: 52px; background: linear-gradient(135deg, #f0465f, #c42a42); border-radius: 8px; box-shadow: 0 6px 12px rgba(0,0,0,0.35); transition: transform 0.9s cubic-bezier(.2,.8,.2,1), opacity 0.5s 0.5s; }
+  .lid::before { content: ""; position: absolute; left: 50%; top: 0; bottom: 0; width: 30px; margin-left: -15px; background: linear-gradient(90deg, #e9b546, var(--gold), #e9b546); }
+  .bow { position: absolute; left: 50%; top: -36px; width: 0; height: 0; }
+  .bow i { position: absolute; top: 0; width: 46px; height: 40px; border: 9px solid var(--gold); border-radius: 50% 50% 50% 0; }
+  .bow i:nth-child(1) { right: 2px; transform: rotate(-35deg); }
+  .bow i:nth-child(2) { left: 2px; transform: scaleX(-1) rotate(-35deg); }
+  .bow b { position: absolute; left: -11px; top: 22px; width: 22px; height: 22px; background: #e9b546; border-radius: 50%; }
+  .gift.open .lid { transform: translate(70px, -190px) rotate(32deg); opacity: 0; }
+  .gift.open .box { animation: pop 0.5s ease-out; }
+  @keyframes pop { 0% { transform: scale(1); } 40% { transform: scale(1.06, 0.94); } 100% { transform: scale(1); } }
+
+  /* The card (not selectable: a small deterrent against copying the message) */
+  .card { width: 100%; background: #fffaf0; color: #3b1d1d; border-radius: 14px; padding: 24px 22px 22px; box-shadow: 0 18px 40px rgba(0,0,0,0.45); border-top: 8px solid var(--berry); opacity: 0; transform: translateY(40px) scale(0.96); pointer-events: none; transition: opacity 0.6s, transform 0.7s cubic-bezier(.2,.9,.3,1.2); -webkit-user-select: none; user-select: none; }
+  .card.show { opacity: 1; transform: none; pointer-events: auto; }
+  .card .to { font-family: var(--font-display); font-size: 1.7rem; margin: 0 0 8px; color: var(--berry); }
+  .card .msg { font-size: 1.1rem; line-height: 1.6; min-height: 5em; margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .card .msg::after { content: "▍"; color: var(--berry); animation: blink 0.8s steps(2) infinite; margin-left: 1px; }
+  .card .msg.done::after { content: ""; }
+  @keyframes blink { 50% { opacity: 0; } }
+  .card .sig { margin: 14px 0 0; font-family: var(--font-display); font-size: 1.5rem; color: var(--pine); text-align: right; opacity: 0; transition: opacity 0.8s; }
+  .card .sig.show { opacity: 1; }
+  .actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 18px; }
+  button.btn { font: inherit; font-weight: 800; cursor: pointer; border-radius: 999px; padding: 10px 18px; border: 2px solid var(--pine); background: var(--pine); color: #fff; }
+  button.btn.ghost { background: transparent; color: var(--pine); }
+  button.btn:hover { filter: brightness(1.15); }
+  button.btn:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
+
+  /* The tree */
+  .tree-wrap { width: 100%; display: flex; flex-direction: column; align-items: center; gap: 12px; animation: rise 0.9s ease-out both; }
+  @keyframes rise { from { opacity: 0; transform: translateY(30px); } to { opacity: 1; transform: none; } }
+  .tree-title { font-family: var(--font-display); font-size: 1.7rem; margin: 0; text-align: center; text-wrap: balance; color: var(--gold); }
+  .tree { position: relative; width: 240px; height: 300px; max-width: 100%; }
+  .tree svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .starwrap { position: absolute; left: 50%; top: -6px; width: 40px; height: 40px; margin-left: -20px; filter: drop-shadow(0 0 0 rgba(245,200,96,0)); transition: filter 1s; }
+  .star { width: 100%; height: 100%; background: #46604f; clip-path: polygon(50% 0%, 61% 35%, 98% 35%, 68% 57%, 79% 91%, 50% 70%, 21% 91%, 32% 57%, 2% 35%, 39% 35%); transition: background 1s; }
+  .starwrap.on { filter: drop-shadow(0 0 12px rgba(245,200,96,0.95)); animation: pulse 1.8s ease-in-out infinite; }
+  .starwrap.on .star { background: var(--gold); }
+  @keyframes pulse { 50% { transform: scale(1.18); } }
+  .orn { position: absolute; width: 30px; height: 30px; margin: -15px 0 0 -15px; border-radius: 50%; border: 2px dashed rgba(245,200,96,0.7); background: #20493d; cursor: pointer; padding: 0; animation: invite 1.8s ease-in-out infinite; -webkit-tap-highlight-color: transparent; }
+  .orn:focus-visible { outline: 3px solid var(--snow); outline-offset: 3px; }
+  @keyframes invite { 50% { transform: scale(1.18); border-color: var(--snow); } }
+  .orn.lit { animation: twinkle 2.2s ease-in-out infinite; border: 2px solid rgba(255,255,255,0.8); background: var(--c); box-shadow: 0 0 14px 4px var(--c); cursor: default; }
+  @keyframes twinkle { 50% { box-shadow: 0 0 22px 8px var(--c); transform: scale(1.1); } }
+  .count { margin: 0; color: var(--mist); font-weight: 800; letter-spacing: 0.03em; }
+  .wishline { margin: 0; min-height: 3.2em; max-width: 30em; text-align: center; font-size: 1.15rem; line-height: 1.5; color: var(--snow); text-wrap: balance; }
+  .wishline.swap { animation: swap 0.5s ease-out; }
+  @keyframes swap { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+  .sealnote { margin: 0; text-align: center; color: var(--gold); font-weight: 800; }
+  .wishform { width: 100%; display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
+  .wishform input { flex: 1 1 200px; min-width: 0; font: inherit; color: var(--snow); background: rgba(0,0,0,0.3); border: 1px solid rgba(255,255,255,0.3); border-radius: 999px; padding: 10px 16px; -webkit-user-select: text; user-select: text; }
+  .wishform input:focus-visible { outline: 2px solid var(--gold); outline-offset: 1px; }
+  .wishform button { font: inherit; font-weight: 800; cursor: pointer; border: 0; border-radius: 999px; padding: 10px 18px; background: var(--gold); color: #3b1d1d; }
+  .wishform button:focus-visible { outline: 3px solid var(--snow); outline-offset: 2px; }
+
+  /* Sleigh */
+  .sleigh { position: fixed; top: 14%; left: -140px; width: 120px; height: 56px; z-index: 4; border: 0; background: none; padding: 0; cursor: pointer; display: none; -webkit-tap-highlight-color: transparent; }
+  .sleigh.fly { display: block; animation: flyAcross 9s linear forwards; }
+  .sleigh svg { width: 100%; height: 100%; overflow: visible; animation: bob 1.1s ease-in-out infinite; }
+  .sleigh:focus-visible { outline: 3px solid var(--gold); outline-offset: 4px; }
+  @keyframes flyAcross { from { transform: translateX(0); } to { transform: translateX(calc(100vw + 280px)); } }
+  @keyframes bob { 50% { transform: translateY(-10px) rotate(-3deg); } }
+
+  /* Lanterns and toast */
+  .lantern { position: fixed; bottom: -60px; z-index: 4; width: 120px; margin-left: -60px; text-align: center; color: var(--snow); font-size: 0.85rem; font-weight: 800; pointer-events: none; animation: rise-up 9s ease-in forwards; }
+  .lantern i { display: block; width: 34px; height: 44px; margin: 0 auto 6px; border-radius: 40% 40% 30% 30%; background: radial-gradient(circle at 50% 60%, #ffe9a6, var(--gold) 55%, #c9822c); box-shadow: 0 0 22px 8px rgba(245,200,96,0.6); }
+  @keyframes rise-up { from { transform: translateY(0); opacity: 1; } 85% { opacity: 1; } to { transform: translateY(-110vh); opacity: 0; } }
+  .toast { position: fixed; left: 50%; bottom: max(24px, env(safe-area-inset-bottom, 0px)); transform: translate(-50%, 20px); z-index: 6; background: var(--gold); color: #3b1d1d; font-weight: 800; border-radius: 999px; padding: 10px 20px; opacity: 0; transition: opacity 0.3s, transform 0.3s; pointer-events: none; max-width: calc(100vw - 32px); text-align: center; }
+  .toast.show { opacity: 1; transform: translate(-50%, 0); }
+
+  /* Sealed screen */
+  .sealed { text-align: center; display: flex; flex-direction: column; align-items: center; gap: 14px; padding-top: 12vh; }
+  .sealed p { margin: 0; color: var(--mist); max-width: 26em; line-height: 1.6; }
+  .seal-dot { width: 72px; height: 72px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #f0465f, #8f1730); box-shadow: 0 6px 18px rgba(0,0,0,0.5); display: grid; place-items: center; }
+  .seal-dot::after { content: ""; width: 38px; height: 38px; border-radius: 50%; border: 3px solid rgba(255,255,255,0.35); }
+
+  /* Wish form note and midnight screen */
+  .sendcopy { flex: 1 1 100%; display: flex; gap: 10px; align-items: flex-start; text-align: left; font-size: 0.9rem; line-height: 1.5; color: var(--mist); cursor: pointer; }
+  .sendcopy input { flex: 0 0 auto; width: 18px; height: 18px; margin: 3px 0 0; padding: 0; accent-color: var(--gold); }
+  .midnight { width: 100%; text-align: center; display: flex; flex-direction: column; align-items: center; gap: 18px; padding-top: 6vh; animation: rise 0.9s ease-out both; }
+  .clock { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; width: 100%; max-width: 420px; }
+  .clock div { background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.18); border-radius: 12px; padding: 14px 4px 10px; }
+  .clock b { display: block; font-family: var(--font-display); font-size: clamp(1.7rem, 9vw, 2.6rem); line-height: 1.1; color: var(--gold); font-variant-numeric: tabular-nums; }
+  .clock span { font-size: 0.72rem; letter-spacing: 0.1em; text-transform: uppercase; color: var(--mist); }
+  .reveal { width: 100%; background: #fffaf0; color: #3b1d1d; border-radius: 14px; padding: 26px 22px; border-top: 8px solid var(--berry); box-shadow: 0 18px 40px rgba(0,0,0,0.45); animation: rise 0.9s ease-out both; }
+  .reveal .small { margin: 0; font-family: var(--font-display); font-size: 1.4rem; color: var(--berry); }
+  .reveal .yourwish { margin: 10px 0 20px; font-size: 1.5rem; line-height: 1.4; overflow-wrap: anywhere; text-wrap: balance; }
+  .reveal .ny { margin: 0; font-family: var(--font-display); font-size: clamp(2rem, 10vw, 3rem); line-height: 1.1; color: var(--pine); }
+  .reveal .sig2 { margin: 10px 0 0; font-family: var(--font-display); font-size: 1.4rem; color: var(--berry); }
+  .sendercontrols { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; }
+  .skip { font: inherit; cursor: pointer; color: var(--snow); background: transparent; border: 1px solid rgba(255,255,255,0.4); border-radius: 999px; padding: 8px 16px; }
+  .skip:hover { border-color: var(--gold); }
+
+  /* Sender panel */
+  .make { width: 100%; background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.16); border-radius: 14px; padding: 6px 16px; }
+  .make summary { cursor: pointer; font-weight: 800; padding: 10px 0; color: var(--gold); }
+  .make form { display: grid; gap: 12px; padding: 4px 0 14px; }
+  .row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .make label { display: grid; gap: 4px; font-size: 0.85rem; color: var(--mist); min-width: 0; }
+  .make input, .make textarea { font: inherit; color: var(--snow); background: rgba(0,0,0,0.3); border: 1px solid rgba(255,255,255,0.25); border-radius: 8px; padding: 9px 10px; width: 100%; min-width: 0; -webkit-user-select: text; user-select: text; }
+  .make input:focus-visible, .make textarea:focus-visible { outline: 2px solid var(--gold); outline-offset: 1px; }
+  .make textarea { min-height: 96px; resize: vertical; }
+  .note { margin: 0; font-size: 0.8rem; color: var(--mist); }
+  @media (max-width: 420px) { .row { grid-template-columns: 1fr; } .stage { height: 280px; } }
+  @media (prefers-reduced-motion: reduce) {
+    .gift.idle, .orn, .orn.lit, .starwrap.on, .tree-wrap { animation: none; }
+    .lid, .glow, .card { transition-duration: 0.01s; transition-delay: 0s; }
+    .gift.open .box { animation: none; }
+    .card .msg::after { animation: none; }
+    .lantern { animation-duration: 0.01s; }
+  }
+  /* Needed on a normal website: makes the hidden attribute win over display rules. */
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<canvas id="snow" class="fx" aria-hidden="true"></canvas>
+<canvas id="confetti" class="fx" aria-hidden="true"></canvas>
+
+<button class="sleigh" id="sleigh" type="button" aria-label="Santa's sleigh. Tap it.">
+  <svg viewBox="0 0 120 56" aria-hidden="true">
+    <path d="M-60 30 Q-20 26 8 30" stroke="rgba(245,200,96,0.55)" stroke-width="3" fill="none" stroke-linecap="round"/>
+    <path d="M-40 36 Q-10 34 6 36" stroke="rgba(245,200,96,0.3)" stroke-width="2" fill="none" stroke-linecap="round"/>
+    <path d="M12 12 h52 q8 0 8 8 v8 q0 10 -10 10 h-44 q-8 0 -8 -10 v-8 q0 -8 2 -8z" fill="#d6314a"/>
+    <rect x="12" y="26" width="60" height="5" fill="#f5c860"/>
+    <path d="M6 46 H80 q12 0 16 -12" stroke="#f5c860" stroke-width="4" fill="none" stroke-linecap="round"/>
+    <circle cx="38" cy="8" r="9" fill="#f6fbff"/>
+    <path d="M30 4 q8 -8 16 0z" fill="#d6314a"/>
+    <circle cx="98" cy="24" r="6" fill="#8a5a36"/>
+    <circle cx="104" cy="22" r="2" fill="#d6314a"/>
+    <path d="M96 18 l-4 -10 M100 18 l2 -10" stroke="#8a5a36" stroke-width="2" stroke-linecap="round"/>
+    <path d="M84 30 h12" stroke="#8a5a36" stroke-width="3" stroke-linecap="round"/>
+  </svg>
+</button>
+
+<main>
+  <div class="topbar">
+    <span class="countdown" id="countdown"></span>
+    <button class="sound" id="sound" type="button" aria-pressed="true">Sound on</button>
+  </div>
+
+  <div class="live" id="live">
+    <h1 id="title">A surprise for you</h1>
+    <p class="hint" id="hint">Tap the gift to open it</p>
+
+    <div class="stage">
+      <button class="gift idle" id="gift" type="button" aria-label="Open your gift">
+        <span class="glow"></span>
+        <span class="box"></span>
+        <span class="lid"><span class="bow"><i></i><i></i><b></b></span></span>
+      </button>
+    </div>
+
+    <section class="card" id="card" aria-live="polite">
+      <p class="to" id="to"></p>
+      <p class="msg" id="msg"></p>
+      <p class="sig" id="sig"></p>
+      <div class="actions">
+        <button class="btn ghost" id="burst" type="button">More confetti</button>
+        <button class="btn" id="again" type="button" hidden>Replay (sender only)</button>
+      </div>
+    </section>
+
+    <section class="tree-wrap" id="treeWrap" hidden>
+      <h2 class="tree-title">One more thing. Light the tree.</h2>
+      <div class="tree" id="tree">
+        <svg viewBox="0 0 240 300" aria-hidden="true">
+          <polygon points="120,22 168,112 72,112" fill="#1f6b4f"/>
+          <polygon points="120,80 182,192 58,192" fill="#1a5d44"/>
+          <polygon points="120,150 200,262 40,262" fill="#14503a"/>
+          <rect x="106" y="262" width="28" height="30" rx="3" fill="#6b4226"/>
+        </svg>
+        <div class="starwrap" id="star"><div class="star"></div></div>
+      </div>
+      <p class="count" id="count">0 of 7 lights on</p>
+      <p class="wishline" id="wishline" aria-live="polite">Tap an ornament to light it.</p>
+      <p class="sealnote" id="sealnote" hidden></p>
+      <form class="wishform" id="wishform" hidden autocomplete="off">
+        <input id="wishInput" type="text" maxlength="60" placeholder="Make a wish for next year" aria-label="Your wish">
+        <button type="submit">Send it up</button>
+        <label class="sendcopy" for="sendCopy"><input id="sendCopy" type="checkbox" checked><span id="copyText"></span></label>
+      </form>
+    </section>
+
+    <details class="make" id="make" hidden>
+      <summary>Sender preview and settings</summary>
+      <form id="form" autocomplete="off">
+        <div class="row">
+          <label for="f-from">From
+            <input id="f-from" type="text" maxlength="30" value="Jordan">
+          </label>
+          <label for="f-to">To
+            <input id="f-to" type="text" maxlength="30" value="Friend">
+          </label>
+        </div>
+        <label for="f-msg">Your message
+          <textarea id="f-msg" maxlength="400">Merry Christmas! Thank you for every laugh this year. I hope the holidays bring you good food, loud music and everyone you love in one room.</textarea>
+        </label>
+        <p class="note">Example text. Changes here only preview on your screen. Tell Claude the final names and message and they get built into the page. This panel is hidden for the receiver.</p>
+      </form>
+    </details>
+  </div>
+
+  <section class="midnight" id="midnight" hidden>
+    <h1 id="mTitle">Your wish is wrapped</h1>
+    <p class="hint" id="mHint">It opens at midnight on Christmas. Come back to this same link then.</p>
+    <div class="clock" id="clock" role="timer">
+      <div><b id="cd">0</b><span>days</span></div>
+      <div><b id="ch">00</b><span>hours</span></div>
+      <div><b id="cm">00</b><span>minutes</span></div>
+      <div><b id="cs">00</b><span>seconds</span></div>
+    </div>
+    <div class="reveal" id="reveal" hidden>
+      <p class="small">The wish you made</p>
+      <p class="yourwish" id="yourwish"></p>
+      <p class="ny" id="ny">Happy New Year!</p>
+      <p class="sig2" id="ny2"></p>
+    </div>
+    <div class="sendercontrols">
+      <button class="skip" id="skip" type="button" hidden>Skip to midnight (sender preview)</button>
+      <button class="skip" id="replay" type="button" hidden>Replay from the start (sender preview)</button>
+    </div>
+  </section>
+</main>
+
+<div class="toast" id="toast" role="status"></div>
+
+<script>
+(function () {
+  var reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  var $ = function (id) { return document.getElementById(id); };
+
+  // The sender opens the page with #sender on the end of the address.
+  // Everyone else gets the real, one-time experience.
+  var senderMode = window.location.hash === "#sender";
+  var SEAL_KEY = "gift-sealed-v1";
+
+  // localStorage is a small notebook the browser keeps for this page.
+  // getItem reads a note, setItem writes one. It can fail (private windows), so we wrap it in try/catch.
+  function isSealed() { try { return window.localStorage.getItem(SEAL_KEY) === "1"; } catch (e) { return false; } }
+  function sealNow() { try { window.localStorage.setItem(SEAL_KEY, "1"); } catch (e) { /* ignore */ } }
+
+  // The wish is saved as text. JSON.stringify turns an object into text so it can be stored,
+  // and JSON.parse turns that text back into an object: JSON.parse(JSON.stringify({a: 1})) gives {a: 1}.
+  var WISH_KEY = "gift-wish-v1";
+  function loadWish() { try { var raw = window.localStorage.getItem(WISH_KEY); return raw ? JSON.parse(raw) : null; } catch (e) { return null; } }
+  function saveWish(obj) { try { window.localStorage.setItem(WISH_KEY, JSON.stringify(obj)); } catch (e) { /* ignore */ } }
+
+  // When this page lives on your own site, names can come from the link:
+  // ?from=Vicky&to=Jordan&msg=Hello
+  var params = new URLSearchParams(window.location.search);
+  if (params.get("from")) $("f-from").value = params.get("from");
+  if (params.get("to")) $("f-to").value = params.get("to");
+  if (params.get("msg")) $("f-msg").value = params.get("msg");
+
+  /* ---------- Text from the form ---------- */
+  function clean(v, fallback) { v = (v || "").trim(); return v || fallback; }
+  function names() { return { from: clean($("f-from").value, "Someone special"), to: clean($("f-to").value, "you") }; }
+  function refreshHeadings() {
+    var n = names();
+    $("title").textContent = n.from + " sent you a surprise";
+    $("to").textContent = "Dear " + n.to + ",";
+    $("sig").textContent = "With love, " + n.from;
+    $("copyText").textContent = "Send a copy of my wish to " + n.from + ". Untick this to keep it to yourself. Your wish is saved on this device and comes back at midnight on Christmas.";
+  }
+  refreshHeadings();
+  $("form").addEventListener("input", refreshHeadings);
+  $("form").addEventListener("submit", function (e) { e.preventDefault(); });
+
+  /* ---------- Toast ---------- */
+  var toastTimer = null;
+  function toast(text) {
+    var t = $("toast"); t.textContent = text; t.classList.add("show");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { t.classList.remove("show"); }, 2600);
+  }
+
+  /* ---------- Countdown ---------- */
+  (function () {
+    var now = new Date();
+    var xmas = new Date(now.getFullYear(), 11, 25);
+    var days = Math.ceil((xmas - now) / 86400000);
+    var el = $("countdown");
+    if (days > 1) el.textContent = days + " days to Christmas";
+    else if (days === 1) el.textContent = "Christmas is tomorrow";
+    else if (now.getMonth() === 11 && now.getDate() === 25) el.textContent = "Merry Christmas!";
+    else el.textContent = "Happy holidays";
+  })();
+
+  /* ---------- Sound (Web Audio API) ---------- */
+  var soundOn = true, audio = null;
+  $("sound").addEventListener("click", function () {
+    soundOn = !soundOn;
+    this.setAttribute("aria-pressed", String(soundOn));
+    this.textContent = soundOn ? "Sound on" : "Sound off";
+  });
+  function ctx() {
+    var AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return null;
+    audio = audio || new AC();
+    if (audio.state === "suspended") audio.resume();
+    return audio;
+  }
+  function tone(freq, delay, dur, vol) {
+    var a = ctx(); if (!a) return;
+    var t = a.currentTime + delay;
+    var o = a.createOscillator(), g = a.createGain();
+    o.type = "triangle"; o.frequency.value = freq;
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(vol, t + 0.02);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g); g.connect(a.destination);
+    o.start(t); o.stop(t + dur + 0.05);
+  }
+  function jingle() {
+    if (!soundOn) return;
+    try { [659.25, 783.99, 1046.5, 783.99, 1318.5, 1046.5, 1567.98].forEach(function (f, i) { tone(f, i * 0.11, 0.45, 0.18); }); } catch (e) { /* optional */ }
+  }
+  var scale = [523.25, 587.33, 659.25, 783.99, 880, 1046.5, 1174.66];
+  function chime(i) {
+    if (!soundOn) return;
+    try { tone(scale[i % scale.length], 0, 0.9, 0.2); tone(scale[i % scale.length] * 2, 0.03, 0.6, 0.06); } catch (e) { /* optional */ }
+  }
+
+  /* ---------- Canvas helpers ---------- */
+  function fit(c) {
+    var d = Math.min(window.devicePixelRatio || 1, 2);
+    c.width = Math.floor(window.innerWidth * d);
+    c.height = Math.floor(window.innerHeight * d);
+    return d;
+  }
+
+  /* ---------- Falling snow ---------- */
+  var sc = $("snow"), sx = sc.getContext("2d"), sd = fit(sc), flakes = [];
+  function makeFlakes() {
+    flakes = [];
+    var count = reduce ? 0 : Math.min(140, Math.floor(window.innerWidth / 6));
+    for (var i = 0; i < count; i++) {
+      flakes.push({ x: Math.random() * sc.width, y: Math.random() * sc.height, r: (Math.random() * 2.6 + 0.8) * sd, v: (Math.random() * 0.8 + 0.4) * sd, p: Math.random() * 6.28, s: Math.random() * 0.02 + 0.005 });
+    }
+  }
+  makeFlakes();
+  function snowLoop() {
+    sx.clearRect(0, 0, sc.width, sc.height);
+    sx.fillStyle = "rgba(255,255,255,0.85)";
+    for (var i = 0; i < flakes.length; i++) {
+      var f = flakes[i];
+      f.y += f.v; f.p += f.s; f.x += Math.sin(f.p) * 0.6 * sd;
+      if (f.y > sc.height + 6) { f.y = -6; f.x = Math.random() * sc.width; }
+      sx.beginPath(); sx.arc(f.x, f.y, f.r, 0, 6.283); sx.fill();
+    }
+    requestAnimationFrame(snowLoop);
+  }
+  snowLoop();
+
+  /* ---------- Confetti and fireworks ---------- */
+  var cc = $("confetti"), cx = cc.getContext("2d"), cd = fit(cc), bits = [], running = false;
+  var palette = ["#d6314a", "#f5c860", "#2fa36b", "#f6fbff", "#4aa8ff", "#ff8a3d"];
+  window.addEventListener("resize", function () { sd = fit(sc); cd = fit(cc); makeFlakes(); });
+  function burst(x, y, n, color) {
+    if (reduce) n = Math.floor(n / 4);
+    for (var i = 0; i < n; i++) {
+      var a = Math.random() * 6.283, sp = (Math.random() * 9 + 4) * cd;
+      bits.push({ x: x * cd, y: y * cd, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 7 * cd, w: (Math.random() * 7 + 5) * cd, h: (Math.random() * 4 + 3) * cd, rot: Math.random() * 6.28, vr: (Math.random() - 0.5) * 0.4, c: color || palette[(Math.random() * palette.length) | 0], life: 1 });
+    }
+    if (!running) { running = true; requestAnimationFrame(confettiLoop); }
+  }
+  function confettiLoop() {
+    cx.clearRect(0, 0, cc.width, cc.height);
+    for (var i = bits.length - 1; i >= 0; i--) {
+      var b = bits[i];
+      b.vy += 0.28 * cd; b.vx *= 0.99; b.x += b.vx; b.y += b.vy; b.rot += b.vr; b.life -= 0.006;
+      if (b.life <= 0 || b.y > cc.height + 20) { bits.splice(i, 1); continue; }
+      cx.save(); cx.globalAlpha = Math.min(1, b.life * 2);
+      cx.translate(b.x, b.y); cx.rotate(b.rot); cx.fillStyle = b.c;
+      cx.fillRect(-b.w / 2, -b.h / 2, b.w, b.h); cx.restore();
+    }
+    if (bits.length) requestAnimationFrame(confettiLoop); else { running = false; cx.clearRect(0, 0, cc.width, cc.height); }
+  }
+  function centerOf(el) {
+    var r = el.getBoundingClientRect();
+    return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+  }
+
+  /* ---------- Typewriter ---------- */
+  var typer = null;
+  function typeMessage(text, onDone) {
+    var el = $("msg"), sig = $("sig"), i = 0;
+    clearInterval(typer); el.textContent = ""; el.classList.remove("done"); sig.classList.remove("show");
+    function finish() { el.classList.add("done"); sig.classList.add("show"); if (onDone) setTimeout(onDone, reduce ? 0 : 900); }
+    if (reduce) { el.textContent = text; finish(); return; }
+    typer = setInterval(function () {
+      i += 1; el.textContent = text.slice(0, i);
+      if (i >= text.length) { clearInterval(typer); finish(); }
+    }, 32);
+  }
+
+  /* ---------- The tree ---------- */
+  var ORNS = [
+    { x: 50, y: 23.3, c: "#d6314a", w: "May your year ahead start with good news." },
+    { x: 45.8, y: 41.7, c: "#4aa8ff", w: "Here is to long chats and loud laughter." },
+    { x: 58.3, y: 53.3, c: "#f5c860", w: "Plenty of good food at your table." },
+    { x: 38.3, y: 66.7, c: "#ff8a3d", w: "Rest, real rest, over the holidays." },
+    { x: 50.8, y: 71.7, c: "#2fa36b", w: "A little luck, delivered when you least expect it." },
+    { x: 62.5, y: 78.3, c: "#c77dff", w: "Dreams that finally get their turn." },
+    { x: 33.3, y: 81.7, c: "#f6fbff", w: "And a friend who always has your back." }
+  ];
+  var tree = $("tree"), lit = 0, treeShown = false;
+  ORNS.forEach(function (o, i) {
+    var b = document.createElement("button");
+    b.type = "button"; b.className = "orn"; b.setAttribute("aria-label", "Ornament " + (i + 1) + " of 7");
+    b.style.left = o.x + "%"; b.style.top = o.y + "%"; b.style.setProperty("--c", o.c);
+    b.addEventListener("click", function () { lightOrn(b, o, i); });
+    tree.appendChild(b);
+  });
+  function setWish(text) {
+    var el = $("wishline"); el.textContent = text;
+    el.classList.remove("swap"); void el.offsetWidth; el.classList.add("swap");
+  }
+  function lightOrn(btn, o, i) {
+    if (btn.classList.contains("lit")) return;
+    btn.classList.add("lit"); lit += 1;
+    chime(i);
+    var c = centerOf(btn); burst(c.x, c.y, 28, o.c);
+    setWish(o.w);
+    $("count").textContent = lit + " of 7 lights on";
+    if (lit === ORNS.length) setTimeout(finale, 1400);
+  }
+  function showTree() {
+    if (treeShown) return;
+    treeShown = true;
+    $("treeWrap").hidden = false;
+    $("treeWrap").scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "center" });
+    scheduleSleigh(5000);
+  }
+  function finale() {
+    $("star").classList.add("on");
+    jingle();
+    setWish("Every light is on. Merry Christmas, " + names().to + ".");
+    var k;
+    for (k = 0; k < 7; k++) {
+      (function (n) {
+        setTimeout(function () {
+          burst(window.innerWidth * (0.15 + Math.random() * 0.7), window.innerHeight * (0.15 + Math.random() * 0.4), 70, palette[n % palette.length]);
+        }, n * 420);
+      })(k);
+    }
+    $("wishform").hidden = false;
+    var sn = $("sealnote");
+    sn.textContent = "Last step: make a wish. It gets wrapped up until midnight on Christmas.";
+    sn.hidden = false;
+  }
+
+  /* ---------- Wish lanterns ---------- */
+  $("wishform").addEventListener("submit", function (e) {
+    e.preventDefault();
+    var input = $("wishInput"), text = (input.value || "").trim();
+    if (!text) { toast("Type a wish first"); return; }
+    if (wished) return;
+    wished = true;
+    commitWish(text, $("sendCopy").checked);
+    var l = document.createElement("div");
+    l.className = "lantern";
+    l.style.left = (15 + Math.random() * 70) + "%";
+    var lamp = document.createElement("i"), label = document.createElement("span");
+    label.textContent = text;
+    l.appendChild(lamp); l.appendChild(label);
+    document.body.appendChild(l);
+    l.addEventListener("animationend", function () { l.remove(); lanternTop(); });
+    setTimeout(function () { if (l.parentNode) l.remove(); lanternTop(); }, reduce ? 1500 : 10000);
+    input.value = "";
+    chime(5); $("wishform").hidden = true; toast("Your wish is on its way up");
+  });
+
+  /* ---------- Wish, countdown and reveal ---------- */
+  var wished = false, wishText = "", atTop = false, clockTimer = null, targetTs = 0;
+
+  // Midnight at the start of December 25 in the receiver's own time zone.
+  function nextChristmas() { return new Date(new Date().getFullYear(), 11, 25, 0, 0, 0).getTime(); }
+
+  function commitWish(text, sendCopy) {
+    wishText = text;
+    targetTs = nextChristmas();
+    if (senderMode) { if (sendCopy) toast("Sender preview: nothing is sent"); return; }
+    saveWish({ wish: text, target: targetTs, to: names().to, from: names().from });
+    sealNow();
+    if (sendCopy) sendToSender(text);
+  }
+
+  // To receive wishes by email, put your form address here (for example a Formspree link).
+  // Left empty, the "send a copy" option is hidden and wishes stay on the receiver's device.
+  var FORM_ENDPOINT = "";
+  function sendToSender(text) {
+    var who = names().from;
+    var fail = function () { toast("Couldn't send a copy to " + who + ". Your wish is still saved here."); };
+    if (!FORM_ENDPOINT) { fail(); return; }
+    fetch(FORM_ENDPOINT, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "Accept": "application/json" },
+      body: JSON.stringify({ wish: text, to: names().to, from: who })
+    }).then(function (r) {
+      if (!r.ok) throw new Error("bad response");
+      toast("Your wish was sent to " + who);
+    }).catch(fail);
+  }
+  if (!FORM_ENDPOINT) { $("sendCopy").checked = false; $("sendCopy").closest("label").hidden = true; }
+
+  // When the lantern reaches the top of the screen, the whole screen fills with confetti.
+  function lanternTop() {
+    if (atTop) return;
+    atTop = true;
+    var k;
+    for (k = 0; k < 14; k++) {
+      (function (n) {
+        setTimeout(function () {
+          burst(window.innerWidth * (0.05 + Math.random() * 0.9), window.innerHeight * (0.04 + Math.random() * 0.3), 120);
+        }, n * 150);
+      })(k);
+    }
+    jingle();
+    setTimeout(showMidnight, reduce ? 300 : 2600);
+  }
+
+  function pad(n) { return n < 10 ? "0" + n : String(n); }
+  function tick() {
+    var ms = targetTs - Date.now();
+    if (ms <= 0) { clearInterval(clockTimer); reveal(); return; }
+    var s = Math.floor(ms / 1000);
+    $("cd").textContent = Math.floor(s / 86400);
+    $("ch").textContent = pad(Math.floor((s % 86400) / 3600));
+    $("cm").textContent = pad(Math.floor((s % 3600) / 60));
+    $("cs").textContent = pad(s % 60);
+  }
+  function showMidnight() {
+    $("live").hidden = true; $("midnight").hidden = false;
+    $("clock").hidden = false; $("mHint").hidden = false; $("reveal").hidden = true;
+    $("mTitle").textContent = "Your wish is wrapped";
+    $("skip").hidden = !senderMode; $("replay").hidden = !senderMode;
+    window.scrollTo(0, 0);
+    clearInterval(clockTimer);
+    tick();
+    if (!$("reveal").hidden) return;
+    clockTimer = setInterval(tick, 1000);
+  }
+  function reveal() {
+    $("live").hidden = true; $("midnight").hidden = false;
+    $("clock").hidden = true; $("mHint").hidden = true; $("skip").hidden = true;
+    $("replay").hidden = !senderMode;
+    $("mTitle").textContent = "Merry Christmas, " + names().to;
+    $("yourwish").textContent = wishText;
+    $("ny").textContent = "Happy New Year, " + names().to + "!";
+    $("ny2").textContent = "With love, " + names().from;
+    $("reveal").hidden = false;
+    jingle();
+    var k;
+    for (k = 0; k < 8; k++) {
+      (function (n) {
+        setTimeout(function () {
+          burst(window.innerWidth * (0.12 + Math.random() * 0.76), window.innerHeight * (0.12 + Math.random() * 0.4), 80, palette[n % palette.length]);
+        }, n * 380);
+      })(k);
+    }
+  }
+  $("skip").addEventListener("click", function () { targetTs = Date.now(); tick(); });
+  $("replay").addEventListener("click", function () { resetAll(); window.scrollTo(0, 0); });
+
+  /* ---------- Sleigh ---------- */
+  var sleigh = $("sleigh"), sleighTimer = null;
+  function scheduleSleigh(ms) {
+    clearTimeout(sleighTimer);
+    if (reduce) return;
+    sleighTimer = setTimeout(flySleigh, ms);
+  }
+  function flySleigh() {
+    if (!opened) return;
+    sleigh.style.top = (10 + Math.random() * 18) + "%";
+    sleigh.classList.remove("fly"); void sleigh.offsetWidth; sleigh.classList.add("fly");
+  }
+  sleigh.addEventListener("animationend", function (e) {
+    if (e.target !== sleigh || e.animationName !== "flyAcross") return;
+    sleigh.classList.remove("fly"); scheduleSleigh(18000);
+  });
+  sleigh.addEventListener("click", function () {
+    var c = centerOf(sleigh);
+    burst(c.x, c.y, 90); jingle();
+    toast("Ho ho ho! Merry Christmas, " + names().to + "!");
+  });
+
+  /* ---------- Open and reset ---------- */
+  var gift = $("gift"), card = $("card"), opened = false;
+  function openGift() {
+    if (opened) return;
+    opened = true;
+    gift.classList.remove("idle"); gift.classList.add("open");
+    gift.setAttribute("aria-label", "Gift opened");
+    $("hint").textContent = "Merry Christmas!";
+    $("make").open = false;
+    jingle();
+    var c = centerOf(gift);
+    burst(c.x, c.y - 40, 160);
+    setTimeout(function () { burst(c.x - 60, c.y - 40, 60); burst(c.x + 60, c.y - 40, 60); }, 350);
+    setTimeout(function () {
+      refreshHeadings();
+      card.classList.add("show");
+      card.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "nearest" });
+      typeMessage(clean($("f-msg").value, "Merry Christmas!"), showTree);
+    }, 700);
+  }
+  function resetAll() {
+    clearInterval(typer); clearTimeout(sleighTimer);
+    sleigh.classList.remove("fly");
+    opened = false; treeShown = false; lit = 0;
+    card.classList.remove("show");
+    gift.classList.remove("open"); gift.classList.add("idle");
+    gift.setAttribute("aria-label", "Open your gift");
+    $("hint").textContent = "Tap the gift to open it";
+    $("msg").textContent = ""; $("sig").classList.remove("show");
+    $("treeWrap").hidden = true;
+    $("star").classList.remove("on");
+    $("count").textContent = "0 of 7 lights on";
+    $("wishline").textContent = "Tap an ornament to light it.";
+    $("sealnote").hidden = true; $("wishform").hidden = true;
+    wished = false; atTop = false; wishText = "";
+    clearInterval(clockTimer);
+    $("midnight").hidden = true; $("live").hidden = false; $("reveal").hidden = true;
+    $("wishInput").value = "";
+    Array.prototype.forEach.call(tree.querySelectorAll(".orn"), function (b) { b.classList.remove("lit"); });
+  }
+  gift.addEventListener("click", openGift);
+  $("again").addEventListener("click", function () { resetAll(); window.scrollTo({ top: 0, behavior: reduce ? "auto" : "smooth" }); });
+  $("burst").addEventListener("click", function () {
+    var c = centerOf(gift); burst(c.x, c.y, 120); jingle();
+  });
+
+  // Tapping empty sky makes a small sparkle burst.
+  document.addEventListener("pointerdown", function (e) {
+    if (e.target.closest("button, details, input, textarea, label, .card, form")) return;
+    burst(e.clientX, e.clientY, 24);
+  });
+
+  // Small deterrents against copying the card or saving it by right-click. They slow people down; they do not stop screenshots.
+  card.addEventListener("contextmenu", function (e) { e.preventDefault(); });
+  card.addEventListener("copy", function (e) { e.preventDefault(); });
+
+  /* ---------- Start up: sender mode, sealed, or fresh ---------- */
+  if (senderMode) {
+    $("make").hidden = false;
+    $("again").hidden = false;
+  } else {
+    // A receiver who already made their wish goes straight back to the countdown, or to the reveal once midnight has passed.
+    var saved = loadWish();
+    if (saved && saved.wish) {
+      wishText = saved.wish; targetTs = saved.target || nextChristmas();
+      if (saved.to) $("f-to").value = saved.to;
+      if (saved.from) $("f-from").value = saved.from;
+      wished = true; atTop = true;
+      refreshHeadings();
+      showMidnight();
+    }
+  }
+})();
+</script>
+</body>
+</html>
